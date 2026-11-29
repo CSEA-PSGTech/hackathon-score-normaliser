@@ -30,7 +30,11 @@ export default function NewRun() {
   const addRow = () => setCriteria((cs) => [...cs, { ...BLANK }]);
   const rmRow = (i) => setCriteria((cs) => (cs.length > 1 ? cs.filter((_, j) => j !== i) : cs));
 
-  const addFiles = (list) => setFiles((f) => [...f, ...[...list].filter((x) => x && x.name)]);
+  const addFiles = (list) => {
+    // copy to a real array NOW — a FileList is live and gets emptied when we reset the input
+    const arr = Array.from(list).filter((x) => x && x.name);
+    if (arr.length) setFiles((f) => [...f, ...arr]);
+  };
   const onDrop = (e) => { e.preventDefault(); setHot(false); if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); };
   const onPaste = (e) => {
     const fs = [...(e.clipboardData?.items || [])].filter((it) => it.kind === "file");

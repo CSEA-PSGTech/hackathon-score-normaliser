@@ -2,6 +2,7 @@
 import io
 import os
 import re
+import math
 import difflib
 import pandas as pd
 
@@ -86,14 +87,19 @@ def records_to_rows(records, columns, criteria, judge_fallback, notes):
             if src in hmap:
                 o[hmap[src]] = val
         o["judge"] = str(o.get("judge") or judge_fallback or "judge")
-        raw_id = o.get("team_id") if o.get("team_id") not in (None, "") else o.get("team_name")
-        if raw_id is None or str(raw_id).strip() == "":
+        tid = o.get("team_id")
+        raw_id = tid if tid not in (None, "") else o.get("team_name")
+        # drop blank / NaN rows (a NaN team name must not become a phantom "nan" team)
+        if (raw_id is None or (isinstance(raw_id, float) and math.isnan(raw_id))
+                or str(raw_id).strip().lower() in ("", "nan", "none")):
             continue
         o["team_id"] = re.sub(r"\s+", " ", str(raw_id).strip())
         o["team_name"] = re.sub(r"\s+", " ", str(o.get("team_name") or raw_id).strip())
         for c in criteria:
             try:
-                o[c["id"]] = float(o.get(c["id"]))
+                val = float(o.get(c["id"]))
+                # a cell like "NaN"/"inf"/"N/A"-> non-finite float; treat as 0
+                o[c["id"]] = val if math.isfinite(val) else 0.0
             except (TypeError, ValueError):
                 o[c["id"]] = 0.0
         rows.append(o)

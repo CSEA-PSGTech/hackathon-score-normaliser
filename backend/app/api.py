@@ -1,6 +1,7 @@
 """JSON API (blueprint /api) — login, normalize, saved results, export, health."""
 import re
 import json
+import math
 from datetime import datetime, timezone
 from flask import Blueprint, request, jsonify, send_file
 from . import scoring, store
@@ -30,6 +31,26 @@ def _slug(name, used):
     return cid
 
 
+def _num(v, default):
+    """Parse a finite float; fall back to default for empty/invalid/NaN/inf."""
+    try:
+        x = float(v)
+        return x if math.isfinite(x) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _sanitize(obj):
+    """Replace any non-finite float (NaN/inf) with 0.0 so the JSON is valid."""
+    if isinstance(obj, dict):
+        return {k: _sanitize(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize(v) for v in obj]
+    if isinstance(obj, float) and not math.isfinite(obj):
+        return 0.0
+    return obj
+
+
 def normalize_criteria(raw):
     """Accept the criteria array sent by the frontend; assign ids."""
     used, out = set(), []
@@ -39,12 +60,12 @@ def normalize_criteria(raw):
             continue
         t = c.get("type", "adder") or "adder"
         item = {"id": _slug(name, used), "name": name, "type": t,
-                "weight": float(c.get("weight", 1) or 1),
-                "min_score": float(c.get("min_score", 0) or 0),
-                "max_score": float(c.get("max_score", 10) or 10)}
+                "weight": _num(c.get("weight"), 1.0),
+                "min_score": _num(c.get("min_score"), 0.0),
+                "max_score": _num(c.get("max_score"), 10.0)}
         if t == "multiplier":
-            item["map_min"] = float(c.get("map_min", 0) or 0)
-            item["map_max"] = float(c.get("map_max", 1) or 1)
+            item["map_min"] = _num(c.get("map_min"), 0.0)
+            item["map_max"] = _num(c.get("map_max"), 1.0)
         out.append(item)
     return out
 
@@ -101,6 +122,7 @@ def normalize():
 
         rows = dedup(rows, notes)
         result = scoring.run(rows, criteria, method=method, agg=agg, topk=topk)
+        result = _sanitize(result)      # no NaN/inf -> always valid JSON
         result["meta"]["notes"] = notes
         event = (request.form.get("event") or "").strip() or "Untitled event"
         result["meta"]["event"] = event
@@ -134,7 +156,7 @@ def event_view(run_id):
     result = store.get_run(run_id)
     if not result:
         return jsonify(error="Not found."), 404
-    return jsonify(result=result, saved_id=run_id)
+    return jsonify(result=_sanitize(result), saved_id=run_id)
 
 
 @api.get("/events/<run_id>/export")
