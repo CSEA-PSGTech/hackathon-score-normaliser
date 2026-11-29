@@ -1,0 +1,6 @@
+{
+  "_comment": "Admin accounts for the Score Normalizer. CHANGE THESE before real use. Passwords may be plaintext (local use) or a werkzeug hash (pbkdf2:.../scrypt:...). To hash: python -c \"from werkzeug.security import generate_password_hash as g; print(g('yourpass'))\"",
+  "admins": [
+    { "username": "admin", "password": "compute50" }
+  ]
+}
